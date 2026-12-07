@@ -1,4 +1,5 @@
 ﻿using System;
+using _Game.PlayerSystem;
 using FishNet.Connection;
 using FishNet.Object;
 using FishNet.Object.Synchronizing;
@@ -44,16 +45,14 @@ namespace Game.PlayerSystem
         [SerializeField] private TMP_Text _usernameText;
         [SerializeField] private TMP_Text _isReadyText;
 
-        private CharacterController _characterController;
-        
+        private PlayerMovement _movement;
+
         protected override void RegisterEvents()
         {
             PlayerConnectionManager.Instance.AllClients.Add(this);
             PlayerInfo.OnChange += OnPlayerDataChange;
             IsReady.OnChange += OnIsReadyChange;
 
-            _characterController = GetComponent<CharacterController>();
-            
             //if owned by/is local player
             if (IsOwner)
             {
@@ -93,6 +92,10 @@ namespace Game.PlayerSystem
         [Server]
         public void S_SetPosition(Vector3 pos, Quaternion rot, bool toggleController)
         {
+            //The server is the authority over the position, it teleports first.
+            GetMovement().Teleport(pos, rot);
+
+            //The owner resets its prediction too, otherwise it would replay old inputs from the new position.
             TRpc_SetPosition(Owner, pos, rot);
             Debug.Log("2");
 
@@ -103,14 +106,16 @@ namespace Game.PlayerSystem
         [TargetRpc]
         private void TRpc_SetPosition(NetworkConnection conn, Vector3 pos, Quaternion rot)
         {
-            _characterController.enabled = false;
-            
-            transform.position = pos;
-            transform.rotation = rot;
-            
-            _characterController.enabled = true;
+            GetMovement().Teleport(pos, rot);
 
             C_OnSetPosition?.Invoke(this);
+        }
+
+        private PlayerMovement GetMovement()
+        {
+            if (_movement == null)
+                _movement = GetComponent<PlayerMovement>();
+            return _movement;
         }
 
         #region SyncVar Hooks
